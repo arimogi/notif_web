@@ -46,3 +46,12 @@ next-env.d.ts
 .eslintcache
 .turbo
 .swc
+
+node_modules
+.next
+out
+.env
+.env.local
+.env.*.local
+*.log
+.DS_Store
