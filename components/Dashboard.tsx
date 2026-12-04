@@ -1,9 +1,9 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 
 type Notification = {
-  id: number;
+  id: string;
   message: string;
   ip_address: string | null;
   created_at: string;
@@ -25,8 +25,11 @@ export default function Dashboard() {
   const [loading, setLoading] = useState(false);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   const [actionError, setActionError] = useState("");
+  const requestInFlight = useRef(false);
 
   const loadNotifications = useCallback(async (quiet = false) => {
+    if (requestInFlight.current) return;
+    requestInFlight.current = true;
     if (!quiet) setLoading(true);
     try {
       const response = await fetch("/api/notifications", { cache: "no-store" });
@@ -44,6 +47,7 @@ export default function Dashboard() {
     } catch (error) {
       setActionError(error instanceof Error ? error.message : "Terjadi kesalahan.");
     } finally {
+      requestInFlight.current = false;
       if (!quiet) setLoading(false);
     }
   }, []);
@@ -54,25 +58,39 @@ export default function Dashboard() {
 
   useEffect(() => {
     if (!authenticated) return;
-    const timer = window.setInterval(() => void loadNotifications(true), 5000);
-    return () => window.clearInterval(timer);
+    const poll = () => {
+      if (document.visibilityState === "visible") void loadNotifications(true);
+    };
+    const timer = window.setInterval(poll, 5000);
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") void loadNotifications(true);
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
   }, [authenticated, loadNotifications]);
 
   async function handleLogin(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setLoginError("");
-    const response = await fetch("/api/auth/login", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ password }),
-    });
-    const data = await response.json();
-    if (!response.ok) {
-      setLoginError(data.error || "Login gagal.");
-      return;
+    try {
+      const response = await fetch("/api/auth/login", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        setLoginError(data.error || "Login gagal.");
+        return;
+      }
+      setPassword("");
+      setAuthenticated(true);
+      await loadNotifications();
+    } catch {
+      setLoginError("Tidak dapat terhubung ke server.");
     }
-    setPassword("");
-    setAuthenticated(true);
-    await loadNotifications();
   }
 
   async function logout() {
@@ -82,7 +100,7 @@ export default function Dashboard() {
     setTotal(0);
   }
 
-  async function deleteNotification(id: number) {
+  async function deleteNotification(id: string) {
     if (!window.confirm("Hapus notifikasi ini?")) return;
     const response = await fetch(`/api/notifications?id=${id}`, { method: "DELETE" });
     if (!response.ok) {

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { secretsMatch } from "@/lib/auth";
 import { sql, ensureSchema } from "@/lib/db";
 
 export const runtime = "nodejs";
@@ -21,7 +22,7 @@ function getClientIp(request: NextRequest) {
 export async function GET(request: NextRequest) {
   const expectedToken = process.env.NOTIFICATION_API_TOKEN;
   const suppliedToken = request.headers.get("x-api-token")
-    || request.headers.get("authorization")?.replace(/^Bearer\\s+/i, "");
+    || request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
 
   if (!expectedToken || expectedToken.length < 24) {
     return NextResponse.json(
@@ -30,7 +31,7 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  if (!suppliedToken || suppliedToken !== expectedToken) {
+  if (!suppliedToken || !secretsMatch(suppliedToken, expectedToken)) {
     return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
   }
 

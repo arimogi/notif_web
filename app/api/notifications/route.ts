@@ -12,14 +12,20 @@ export async function GET() {
   try {
     await ensureSchema();
     const rows = await sql`
-      SELECT id, message, ip_address, created_at
+      SELECT id, message, ip_address, created_at, COUNT(*) OVER()::int AS total
       FROM notifications
       ORDER BY created_at DESC, id DESC
       LIMIT 50
     `;
-    const countRows = await sql`SELECT COUNT(*)::int AS total FROM notifications`;
+    const total = Number(rows[0]?.total ?? 0);
+    const notifications = rows.map((row) => ({
+      id: row.id,
+      message: row.message,
+      ip_address: row.ip_address,
+      created_at: row.created_at,
+    }));
     return NextResponse.json(
-      { notifications: rows, total: countRows[0]?.total ?? 0 },
+      { notifications, total },
       { headers: { "Cache-Control": "no-store, max-age=0" } }
     );
   } catch (error) {
@@ -35,7 +41,7 @@ export async function DELETE(request: NextRequest) {
   try {
     const id = request.nextUrl.searchParams.get("id");
     if (id) {
-      if (!/^\\d+$/.test(id)) return NextResponse.json({ error: "Invalid notification ID." }, { status: 400 });
+      if (!/^\d+$/.test(id)) return NextResponse.json({ error: "Invalid notification ID." }, { status: 400 });
       await sql`DELETE FROM notifications WHERE id = ${id}`;
     } else {
       await sql`DELETE FROM notifications`;

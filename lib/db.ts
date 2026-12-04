@@ -7,7 +7,9 @@ if (!databaseUrl) {
 
 export const sql = neon(databaseUrl);
 
-export async function ensureSchema() {
+let schemaReady: Promise<void> | null = null;
+
+async function createSchema() {
   await sql`
     CREATE TABLE IF NOT EXISTS notifications (
       id BIGSERIAL PRIMARY KEY,
@@ -17,7 +19,18 @@ export async function ensureSchema() {
     )
   `;
   await sql`
-    CREATE INDEX IF NOT EXISTS idx_notifications_created_at
-    ON notifications (created_at DESC)
+    CREATE INDEX IF NOT EXISTS idx_notifications_created_at_id
+    ON notifications (created_at DESC, id DESC)
   `;
+  await sql`DROP INDEX IF EXISTS idx_notifications_created_at`;
+}
+
+export function ensureSchema() {
+  if (!schemaReady) {
+    schemaReady = createSchema().catch((error) => {
+      schemaReady = null;
+      throw error;
+    });
+  }
+  return schemaReady;
 }

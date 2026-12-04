@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createSessionValue, sessionCookieName, sessionTtlSeconds } from "@/lib/auth";
+import { createSessionValue, secretsMatch, sessionCookieName, sessionTtlSeconds } from "@/lib/auth";
 
 export async function POST(request: NextRequest) {
   const password = process.env.DASHBOARD_PASSWORD;
@@ -15,7 +15,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
   }
 
-  if (!body.password || body.password !== password) {
+  if (!body.password || !secretsMatch(body.password, password)) {
     return NextResponse.json({ error: "Password tidak sesuai." }, { status: 401 });
   }
 
